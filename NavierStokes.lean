@@ -36,7 +36,7 @@ structure SmoothnessLattice where
 
 /-- Stage 1: Classical Flow to Gödel Diagonal Construction D(x) -/
 def Construct_Diagonal (c : ClassicalFluidSpace) : GödelDiagonalSpace :=
-  { self_referential_code := s!"Sub(┌D(x)┐, {c.velocity_field.length})",
+  { self_referential_code := "Sub(D(x), " ++ toString c.velocity_field.length ++ ")",
     diagonal_index := c.viscosity_coefficient }
 
 /-- Stage 2: Madelung Transform Resolves Diagonal Self-Reference into Superfluid Phase -/
