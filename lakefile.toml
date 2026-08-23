@@ -1,0 +1,10 @@
+name = "NavierStokes"
+version = "0.1.0"
+keywords = ["math", "pde", "navier-stokes", "formal-verification"]
+defaultTargets = ["NavierStokes"]
+
+[leanOptions]
+pp.unicode.fun = true
+
+[[lean_lib]]
+name = "NavierStokes"
