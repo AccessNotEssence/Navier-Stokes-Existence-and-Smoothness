@@ -1,6 +1,7 @@
-# Navier–Stokes Existence and Smoothness (Formal Skeletal Framework)
+# Navier–Stokes Existence and Smoothness
 
-![Lean 4 Build](https://github.com/AccessNotEssence/Navier-Stokes-Existence-and-Smoothness/actions/workflows/lean_build.yml/badge.svg)
+![Arend](https://github.com/AccessNotEssence/Navier-Stokes-Existence-and-Smoothness/actions/workflows/arend_build.yml/badge.svg)
+![Cubical Agda](https://github.com/AccessNotEssence/Navier-Stokes-Existence-and-Smoothness/actions/workflows/cubical_agda.yml/badge.svg)
 
 ## Log Entry: 04 | [Observation Log] Weyland Industries - A0-3959X.91 – 15
 

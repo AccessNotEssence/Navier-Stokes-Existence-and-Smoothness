@@ -1,0 +1,114 @@
+-- ============================================================================
+-- Cubical Path Algebra, Equivalences, and Univalence Foundations in Arend
+-- ============================================================================
+
+\func pmap {A B : \Type} (f : A -> B) {a a' : A} (p : a = a') : f a = f a'
+  => path (\lam i => f (p @ i))
+
+\func inv {A : \Type} {a a' : A} (p : a = a') : a' = a
+  => transport (\lam x => x = a) p idp
+
+\func \infixr 9 *> {A : \Type} {a b c : A} (p : a = b) (q : b = c) : a = c
+  => transport (\lam x => a = x) q p
+
+\func transport {A : \Type} (B : A -> \Type) {a a' : A} (p : a = a') (b : B a) : B a'
+  => coe (\lam i => B (p @ i)) b right
+
+\func transportInv {A : \Type} (B : A -> \Type) {a a' : A} (p : a = a') (b : B a') : B a
+  => transport B (inv p) b
+
+\func J {A : \Type} {a : A} (B : \Pi (a' : A) -> a = a' -> \Type)
+        (b : B a idp) {a' : A} (p : a = a') : B a' p
+  => coe (\lam i => B (p @ i) (path (\lam j => p @ I.squeeze i j))) b right
+
+\func idp_*> {A : \Type} {a b : A} (p : a = b) : idp *> p = p
+  => J (\lam _ q => idp *> q = q) idp p
+
+\func *>_idp {A : \Type} {a b : A} (p : a = b) : p *> idp = p
+  => idp
+
+\func inv_idp {A : \Type} {a : A} : inv (idp {A} {a}) = idp
+  => idp
+
+\func inv_*> {A : \Type} {a b : A} (p : a = b) : inv p *> p = idp
+  => J (\lam _ q => inv q *> q = idp) idp p
+
+\func *>_inv {A : \Type} {a b : A} (p : a = b) : p *> inv p = idp
+  => J (\lam _ q => q *> inv q = idp) idp p
+
+\func inv_inv {A : \Type} {a b : A} (p : a = b) : inv (inv p) = p
+  => J (\lam _ q => inv (inv q) = q) idp p
+
+\func *>-assoc {A : \Type} {a b c d : A} (p : a = b) (q : b = c) (r : c = d)
+  : (p *> q) *> r = p *> (q *> r)
+  => J (\lam _ r' => (p *> q) *> r' = p *> (q *> r')) idp r
+
+\func transport_*> {A : \Type} (B : A -> \Type) {a b c : A}
+                   (p : a = b) (q : b = c) (x : B a)
+  : transport B (p *> q) x = transport B q (transport B p x)
+  => J (\lam _ q' => transport B (p *> q') x = transport B q' (transport B p x)) idp q
+
+\func transport_inv_id {A : \Type} (B : A -> \Type) {a b : A} (p : a = b) (x : B a)
+  : transport B (inv p) (transport B p x) = x
+  => inv (transport_*> B p (inv p) x) *> pmap (\lam r => transport B r x) (*>_inv p)
+
+\func transport_id_inv {A : \Type} (B : A -> \Type) {a b : A} (p : a = b) (y : B b)
+  : transport B p (transport B (inv p) y) = y
+  => inv (transport_*> B (inv p) p y) *> pmap (\lam r => transport B r y) (inv_*> p)
+
+-- Empty type and negation
+\data Empty
+
+\func absurd {A : \Type} (e : Empty) : A \elim e {}
+
+\func Not (A : \Type) : \Type => A -> Empty
+
+-- Homotopy levels (h-levels)
+\func isContr (A : \Type) : \Type => \Sigma (center : A) (\Pi (x : A) -> center = x)
+
+\func isProp (A : \Type) : \Type => \Pi (x y : A) -> x = y
+
+\func isSet (A : \Type) : \Type => \Pi (x y : A) (p q : x = y) -> p = q
+
+-- Quasi-equivalences and Univalence via Arend's cubical iso primitive
+\record QEquiv (A B : \Type) {
+  | fun : A -> B
+  | invFun : B -> A
+  | ret : \Pi (x : A) -> invFun (fun x) = x
+  | sec : \Pi (y : B) -> fun (invFun y) = y
+}
+
+\func idEquiv (A : \Type) : QEquiv A A \cowith
+  | fun => \lam x => x
+  | invFun => \lam x => x
+  | ret => \lam _ => idp
+  | sec => \lam _ => idp
+
+\func symEquiv {A B : \Type} (e : QEquiv A B) : QEquiv B A \cowith
+  | fun => e.invFun
+  | invFun => e.fun
+  | ret => e.sec
+  | sec => e.ret
+
+\func compEquiv {A B C : \Type} (e1 : QEquiv A B) (e2 : QEquiv B C) : QEquiv A C \cowith
+  | fun => \lam a => e2.fun (e1.fun a)
+  | invFun => \lam c => e1.invFun (e2.invFun c)
+  | ret => \lam a => pmap e1.invFun (e2.ret (e1.fun a)) *> e1.ret a
+  | sec => \lam c => pmap e2.fun (e1.sec (e2.invFun c)) *> e2.sec c
+
+\func equivToPath {A B : \Type} (e : QEquiv A B) : A = B
+  => path (iso e.fun e.invFun e.ret e.sec)
+
+\func transportEquiv {A B : \Type} (e : QEquiv A B) (a : A)
+  : transport (\lam X => X) (equivToPath e) a = e.fun a
+  => idp
+
+\func transportEquivInv {A B : \Type} (e : QEquiv A B) (b : B)
+  : transport (\lam X => X) (inv (equivToPath e)) b = e.invFun b
+  => inv (e.ret (transport (\lam X => X) (inv (equivToPath e)) b))
+     *> pmap e.invFun (transport_id_inv (\lam X => X) (equivToPath e) b)
+
+-- Dependent path constructor over an interval-indexed family
+\func pathOver {B : I -> \Type} {b0 : B left} {b1 : B right}
+               (p : coe B b0 right = b1) : Path B b0 b1
+  => transport (\lam y => Path B b0 y) p (path (\lam i => coe B b0 i))

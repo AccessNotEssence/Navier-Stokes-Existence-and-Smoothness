@@ -1,0 +1,154 @@
+\import Foundations.HomotopyCore
+\import Madelung.VortexTopology
+
+-- ============================================================================
+-- Lawvere Fixed-Point Theorem, Godel Diagonal Matrix, and Blow-Up Duality
+-- ============================================================================
+-- Formalizes the categorical essence of Godel's Diagonal Lemma:
+--   D(x) := sigma(RUN(x, x))
+--   G    := RUN(a0, a0)   ==>   G = sigma(G)
+-- alongside its Cantor-Godel blow-up contrapositive and Kleene omega-chain
+-- dissipative fixed-point convergence.
+-- ============================================================================
+
+-- 1. Point-Surjective Coding of Morphism Spaces (Universal Evaluator)
+\func PointSurjective {A X : \Type} (encodeOp : A -> X) : \Type
+  => \Pi (x : X) -> \Sigma (a : A) (encodeOp a = x)
+
+-- Godel Diagonal Construction D(a) = sigma(RUN(a)(a))
+\func godelDiagonalMap {A B : \Type} (run : A -> A -> B) (sigma : B -> B) (a : A) : B
+  => sigma (run a a)
+
+-- 2. Lawvere's Fixed-Point Theorem (Categorical Godel Diagonal Lemma)
+\record DiagonalFixedPoint {B : \Type} (sigma : B -> B) {
+  | state : B
+  | fixedEq : state = sigma state
+}
+
+\func lawvereGodelFixedPoint {A B : \Type}
+                             (run : A -> A -> B)
+                             (surj : PointSurjective run)
+                             (sigma : B -> B)
+  : DiagonalFixedPoint sigma \cowith
+  | state => run (surj (godelDiagonalMap run sigma)).1 (surj (godelDiagonalMap run sigma)).1
+  | fixedEq =>
+      \let | d => godelDiagonalMap run sigma
+           | pair => surj d
+           | a0 => pair.1
+           | p0 => pair.2
+      \in pmap (\lam (f : A -> B) => f a0) p0
+
+-- 3. Cantor-Godel Blow-Up Barrier (Contrapositive Duality):
+-- If an evolution operator sigma : B -> B is strictly runaway (has no fixed point),
+-- then NO substrate A can point-surjectively encode its state-transition space A -> B.
+\func isRunawayOperator {B : \Type} (sigma : B -> B) : \Type
+  => \Pi (b : B) -> Not (b = sigma b)
+
+\func cantorGodelBlowupBarrier {A B : \Type}
+                               (run : A -> A -> B)
+                               (sigma : B -> B)
+                               (runaway : isRunawayOperator sigma)
+  : Not (PointSurjective run)
+  => \lam surj =>
+       \let fp : DiagonalFixedPoint sigma => lawvereGodelFixedPoint run surj sigma
+       \in runaway fp.state fp.fixedEq
+
+-- Concrete Verification 1: Inverted Trust on 2-State Agency (Boolean Negation)
+\data AgencyBit | dormant | active
+
+\func invertAgency (b : AgencyBit) : AgencyBit
+  | dormant => active
+  | active => dormant
+
+\func agencyDisjoint (b : AgencyBit) : \Type
+  | dormant => \Sigma
+  | active => Empty
+
+\func invertIsRunaway (b : AgencyBit) : Not (b = invertAgency b)
+  | dormant => \lam p => transport agencyDisjoint p ()
+  | active => \lam p => transport agencyDisjoint (inv p) ()
+
+\func noUniversalInvertedTrust (A : \Type) (run : A -> A -> AgencyBit)
+  : Not (PointSurjective run)
+  => cantorGodelBlowupBarrier run invertAgency invertIsRunaway
+
+-- Concrete Verification 2: Unbounded Vortex Winding Shift succZ on Int is Runaway
+\func natSuccNotSelf (n : Nat) : Not (n = suc n) \elim n
+  | zero => \lam p => transport (\lam k => \case k \with { | zero => \Sigma | suc _ => Empty }) p ()
+  | suc n => \lam p => natSuccNotSelf n (pmap (\lam k => \case k \with { | zero => zero | suc m => m }) p)
+
+\func intPosInj {m n : Nat} (p : pos m = pos n) : m = n
+  => pmap (\lam z => \case z \with { | pos k => k | neg _ => zero }) p
+
+\func intNegSucInj {m n : Nat} (p : neg (suc m) = neg (suc n)) : m = n
+  => pmap (\lam z => \case z \with { | pos _ => zero | neg zero => zero | neg (suc k) => k }) p
+
+\func vortexShiftIsRunaway (z : Int) : Not (z = succZ z)
+  | pos n => \lam p => natSuccNotSelf n (intPosInj p)
+  | neg (suc zero) => \lam p =>
+      transport (\lam w => \case w \with { | pos _ => Empty | neg (suc _) => \Sigma }) p ()
+  | neg (suc (suc n)) => \lam p =>
+      natSuccNotSelf n (inv (intNegSucInj p))
+
+-- 4. Kleene Viscous Dissipation Omega-Chain Convergence (Constructive Fixed Point)
+\record OmegaCompleteLattice (L : \Type) {
+  | Leq : L -> L -> \Type
+  | leqRefl : \Pi (x : L) -> Leq x x
+  | leqTrans : \Pi {x y z : L} -> Leq x y -> Leq y z -> Leq x z
+  | leqAntisym : \Pi {x y : L} -> Leq x y -> Leq y x -> x = y
+  | bot : L
+  | botLeast : \Pi (x : L) -> Leq bot x
+  | supOmega : (Nat -> L) -> L
+  | supUpper : \Pi (c : Nat -> L) (n : Nat) -> Leq (c n) (supOmega c)
+  | supLeast : \Pi (c : Nat -> L) (u : L) -> (\Pi (n : Nat) -> Leq (c n) u) -> Leq (supOmega c) u
+}
+
+\func iterOp {L : \Type} (T : L -> L) (n : Nat) (x : L) : L \elim n
+  | zero => x
+  | suc n => T (iterOp T n x)
+
+\record ScottContinuousOperator {L : \Type} (C : OmegaCompleteLattice L) (T : L -> L) {
+  | monotone : \Pi {x y : L} -> C.Leq x y -> C.Leq (T x) (T y)
+  | preservesSup : \Pi (c : Nat -> L)
+                       (chain : \Pi (n : Nat) -> C.Leq (c n) (c (suc n)))
+                    -> T (C.supOmega c) = C.supOmega (\lam n => T (c n))
+}
+
+\func kleeneChain {L : \Type} (C : OmegaCompleteLattice L) (T : L -> L) (n : Nat) : L
+  => iterOp T n C.bot
+
+\func kleeneChainAscends {L : \Type} (C : OmegaCompleteLattice L)
+                         (T : L -> L) (S : ScottContinuousOperator C T)
+                         (n : Nat)
+  : C.Leq (kleeneChain C T n) (kleeneChain C T (suc n)) \elim n
+  | zero => C.botLeast (T C.bot)
+  | suc n => S.monotone (kleeneChainAscends C T S n)
+
+-- Theorem: Every Scott-continuous dissipative operator collapses to a least fixed point
+\func kleeneViscousFixedPoint {L : \Type} (C : OmegaCompleteLattice L)
+                              (T : L -> L) (S : ScottContinuousOperator C T)
+  : DiagonalFixedPoint T \cowith
+  | state => C.supOmega (kleeneChain C T)
+  | fixedEq =>
+      \let | c => kleeneChain C T
+           | asc => kleeneChainAscends C T S
+           | supC => C.supOmega c
+           | supTC => C.supOmega (\lam n => T (c n))
+           | le1 : C.Leq supC supTC =>
+               C.supLeast c supTC (\lam n => C.leqTrans (asc n) (C.supUpper (\lam k => T (c k)) n))
+           | le2 : C.Leq supTC supC =>
+               C.supLeast (\lam n => T (c n)) supC (\lam n => C.supUpper c (suc n))
+      \in C.leqAntisym le1 le2 *> inv (S.preservesSup c asc)
+
+-- Minimality: Kleene fixed point is bounded above by every pre-fixed point T(u) <= u
+\func kleeneLeastPreFixedPoint {L : \Type} (C : OmegaCompleteLattice L)
+                               (T : L -> L) (S : ScottContinuousOperator C T)
+                               (u : L) (pre : C.Leq (T u) u)
+  : C.Leq (C.supOmega (kleeneChain C T)) u
+  => C.supLeast (kleeneChain C T) u (chainBelow u pre)
+  \where {
+    \func chainBelow (u : L) (pre : C.Leq (T u) u) (n : Nat)
+      : C.Leq (kleeneChain C T n) u \elim n
+      | zero => C.botLeast u
+      | suc n => C.leqTrans (S.monotone (chainBelow u pre n)) pre
+  }

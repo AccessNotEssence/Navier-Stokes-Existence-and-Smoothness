@@ -1,0 +1,6 @@
+# Arend build outputs
+arend/bin/
+*.arc
+
+# Agda interface cache
+*.agdai

@@ -1,0 +1,176 @@
+\import Foundations.HomotopyCore
+
+-- ============================================================================
+-- Cellular Sheaves, Shannon Information Consensus, and Cech H^1 Obstructions
+-- ============================================================================
+-- Formalizes local fluid phase/velocity germs across stalks of an open cover
+-- (or cellular sheaf network), the Cech cochain complex C^0 -> C^1 -> C^2,
+-- exactness (delta^1 o delta^0 = 0), global section gluing, and the H^1
+-- vortex circulation obstruction preventing global single-valued potentials.
+-- ============================================================================
+
+-- 1. Abelian Group Structure for Sheaf Stalks / Phase Modules
+\record AbGroup (G : \Type) {
+  | zeroG : G
+  | addG : G -> G -> G
+  | negG : G -> G
+  | addAssoc : \Pi (x y z : G) -> addG (addG x y) z = addG x (addG y z)
+  | addComm : \Pi (x y : G) -> addG x y = addG y x
+  | zeroLeft : \Pi (x : G) -> addG zeroG x = x
+  | zeroRight : \Pi (x : G) -> addG x zeroG = x
+  | negLeft : \Pi (x : G) -> addG (negG x) x = zeroG
+  | negRight : \Pi (x : G) -> addG x (negG x) = zeroG
+}
+
+\func subG {G : \Type} (A : AbGroup G) (x y : G) : G
+  => A.addG x (A.negG y)
+
+\func subSelf {G : \Type} (A : AbGroup G) (x : G) : subG A x x = A.zeroG
+  => A.negRight x
+
+-- Telescoping Cancellation Lemma: (b - a) + (c - b) = (c - a)
+\func telescopeSub {G : \Type} (A : AbGroup G) (a b c : G)
+  : A.addG (subG A b a) (subG A c b) = subG A c a
+  => A.addComm (subG A b a) (subG A c b)
+     *> A.addAssoc c (A.negG b) (A.addG b (A.negG a))
+     *> pmap (A.addG c) (inv (A.addAssoc (A.negG b) b (A.negG a))
+                         *> pmap (\lam w => A.addG w (A.negG a)) (A.negLeft b)
+                         *> A.zeroLeft (A.negG a))
+
+-- Closed 3-cycle telescoping sum: (b - a) + (c - b) + (a - c) = 0
+\func closedTriangleTelescope {G : \Type} (A : AbGroup G) (a b c : G)
+  : A.addG (A.addG (subG A b a) (subG A c b)) (subG A a c) = A.zeroG
+  => pmap (\lam w => A.addG w (subG A a c)) (telescopeSub A a b c)
+     *> telescopeSub A a c a
+     *> subSelf A a
+
+-- 2. Cellular Sheaf & Global Section Consensus (Sheaf Neural Network Backbone)
+\record CellularSheaf (Patch : \Type) {
+  | Stalk : Patch -> \Type
+  | Overlap : Patch -> Patch -> \Type
+  | restrictLeft : \Pi (i j : Patch) -> Stalk i -> Overlap i j
+  | restrictRight : \Pi (i j : Patch) -> Stalk j -> Overlap i j
+}
+
+-- A Global Section glues local germs across all stalks with zero discrepancy
+-- (zero Sheaf Dirichlet energy / lossless Shannon consensus across stalks)
+\record GlobalSection {Patch : \Type} (S : CellularSheaf Patch) {
+  | germ : \Pi (i : Patch) -> S.Stalk i
+  | gluingConsensus : \Pi (i j : Patch) -> S.restrictLeft i j (germ i) = S.restrictRight i j (germ j)
+}
+
+-- Constant Abelian Phase Sheaf associated to an Abelian Group A
+\func constantSheaf (Patch : \Type) {G : \Type} (A : AbGroup G) : CellularSheaf Patch \cowith
+  | Stalk _ => G
+  | Overlap _ _ => G
+  | restrictLeft _ _ x => x
+  | restrictRight _ _ y => y
+
+-- 3. Cech Cochain Complex: C^0 -> C^1 -> C^2
+\func Cech0 (Patch G : \Type) : \Type => Patch -> G
+\func Cech1 (Patch G : \Type) : \Type => Patch -> Patch -> G
+\func Cech2 (Patch G : \Type) : \Type => Patch -> Patch -> Patch -> G
+
+-- Cech 0-coboundary: (delta^0 phi)_{ij} = phi_j - phi_i
+\func delta0 {Patch G : \Type} (A : AbGroup G) (phi : Cech0 Patch G) : Cech1 Patch G
+  => \lam i j => subG A (phi j) (phi i)
+
+-- Cech 1-coboundary: (delta^1 g)_{ijk} = (g_{ij} + g_{jk}) - g_{ik}
+\func delta1 {Patch G : \Type} (A : AbGroup G) (g : Cech1 Patch G) : Cech2 Patch G
+  => \lam i j k => subG A (A.addG (g i j) (g j k)) (g i k)
+
+\func isCech1Cocycle {Patch G : \Type} (A : AbGroup G) (g : Cech1 Patch G) : \Type
+  => \Pi (i j k : Patch) -> delta1 A g i j k = A.zeroG
+
+\func isCech1Coboundary {Patch G : \Type} (A : AbGroup G) (g : Cech1 Patch G) : \Type
+  => \Sigma (phi : Cech0 Patch G) (\Pi (i j : Patch) -> g i j = delta0 A phi i j)
+
+-- Fundamental Cochain Complex Theorem: delta^1 o delta^0 = 0
+\func coboundaryIsCocycle {Patch G : \Type} (A : AbGroup G) (phi : Cech0 Patch G)
+  : isCech1Cocycle A (delta0 A phi)
+  => \lam i j k =>
+       pmap (\lam w => subG A w (subG A (phi k) (phi i)))
+            (telescopeSub A (phi i) (phi j) (phi k))
+       *> subSelf A (subG A (phi k) (phi i))
+
+-- 4. Gluing Local Potentials when Cech Transition Vanishes
+-- Direct lemma: x - y = 0 implies x = y in any Abelian group
+\func subEqZeroImpliesEq {G : \Type} (A : AbGroup G) {x y : G}
+                         (h : subG A x y = A.zeroG) : x = y
+  => inv (A.zeroRight x)
+     *> pmap (A.addG x) (inv (A.negLeft y))
+     *> inv (A.addAssoc x (A.negG y) y)
+     *> pmap (\lam w => A.addG w y) h
+     *> A.zeroLeft y
+
+\func glueAlignedPotentials {Patch G : \Type} (A : AbGroup G)
+                            (phi : Cech0 Patch G)
+                            (hZero : \Pi (i j : Patch) -> delta0 A phi i j = A.zeroG)
+  : GlobalSection (constantSheaf Patch A) \cowith
+  | germ => phi
+  | gluingConsensus => \lam i j => inv (subEqZeroImpliesEq A (hZero i j))
+
+-- 5. H^1 Vortex Circulation Obstruction Theorem:
+-- Around any 3-patch cycle (u0 -> u1 -> u2 -> u0), if a Cech 1-cochain g is a
+-- coboundary (admits single-valued local potentials g_{ab} = phi_b - phi_a),
+-- its total circulation around the cycle MUST vanish.
+\func cycleCirculation {Patch G : \Type} (A : AbGroup G)
+                       (g : Cech1 Patch G) (u0 u1 u2 : Patch) : G
+  => A.addG (A.addG (g u0 u1) (g u1 u2)) (g u2 u0)
+
+\func coboundaryHasZeroCirculation {Patch G : \Type} (A : AbGroup G)
+                                   (g : Cech1 Patch G)
+                                   (u0 u1 u2 : Patch)
+                                   (cob : isCech1Coboundary A g)
+  : cycleCirculation A g u0 u1 u2 = A.zeroG
+  => pmap (\lam x => A.addG (A.addG x (g u1 u2)) (g u2 u0)) (cob.2 u0 u1)
+     *> pmap (\lam y => A.addG (A.addG (delta0 A cob.1 u0 u1) y) (g u2 u0)) (cob.2 u1 u2)
+     *> pmap (\lam z => A.addG (A.addG (delta0 A cob.1 u0 u1) (delta0 A cob.1 u1 u2)) z) (cob.2 u2 u0)
+     *> closedTriangleTelescope A (cob.1 u0) (cob.1 u1) (cob.1 u2)
+
+-- Contrapositive: Non-zero vortex circulation implies non-trivial Cech H^1 obstruction!
+\func vortexCohomologyObstruction {Patch G : \Type} (A : AbGroup G)
+                                  (g : Cech1 Patch G)
+                                  (u0 u1 u2 : Patch)
+                                  (nonZeroCirc : Not (cycleCirculation A g u0 u1 u2 = A.zeroG))
+  : Not (isCech1Coboundary A g)
+  => \lam cob => nonZeroCirc (coboundaryHasZeroCirculation A g u0 u1 u2 cob)
+
+-- 6. Concrete Z_2 Parity Vortex Group Instance (Validating Non-Vacuity)
+\data Parity | evenP | oddP
+
+\func addParity (a b : Parity) : Parity
+  | evenP, b => b
+  | oddP, evenP => oddP
+  | oddP, oddP => evenP
+
+\func addParityAssoc (a b c : Parity) : addParity (addParity a b) c = addParity a (addParity b c)
+  | evenP, _, _ => idp
+  | oddP, evenP, _ => idp
+  | oddP, oddP, evenP => idp
+  | oddP, oddP, oddP => idp
+
+\func addParityComm (a b : Parity) : addParity a b = addParity b a
+  | evenP, evenP => idp
+  | evenP, oddP => idp
+  | oddP, evenP => idp
+  | oddP, oddP => idp
+
+\func zeroParityRight (a : Parity) : addParity a evenP = a
+  | evenP => idp
+  | oddP => idp
+
+\func selfInverseParity (a : Parity) : addParity a a = evenP
+  | evenP => idp
+  | oddP => idp
+
+\func ParityAbGroup : AbGroup Parity \cowith
+  | zeroG => evenP
+  | addG => addParity
+  | negG => \lam x => x
+  | addAssoc => addParityAssoc
+  | addComm => addParityComm
+  | zeroLeft => \lam _ => idp
+  | zeroRight => zeroParityRight
+  | negLeft => selfInverseParity
+  | negRight => selfInverseParity

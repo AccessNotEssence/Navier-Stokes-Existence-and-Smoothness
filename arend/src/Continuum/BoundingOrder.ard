@@ -1,0 +1,146 @@
+\import Foundations.HomotopyCore
+
+-- ============================================================================
+-- Bounding Number (b), Eventual Domination (<=*), and Chaos Subsumption
+-- ============================================================================
+-- "The minimum Shannon-Landauer information work required to eventuate and
+--  subsume all chaos into geometric order during the rational development
+--  of the continuum."
+--
+-- Formalizes the Baire sequence space (Nat -> Nat) equipped with Shelah's
+-- eventual domination preorder f <=* g, proving:
+--   1. (Nat -> Nat, <=*) is a directed preorder (finite chaos subsumption).
+--   2. Constructive Diagonal Subsumption Theorem (aleph_0 < b): Every countable
+--      family of turbulent mode growth sequences F : Nat -> (Nat -> Nat) is
+--      strictly eventually dominated by a single computable diagonal envelope.
+-- ============================================================================
+
+-- 1. Arithmetic Order Infrastructure on Nat
+\data NatLE (n m : Nat) \with
+  | zero, _ => zeroLE
+  | suc n, suc m => sucLE (NatLE n m)
+
+\func leRefl (n : Nat) : NatLE n n \elim n
+  | zero => zeroLE
+  | suc n => sucLE (leRefl n)
+
+\func leStep (n : Nat) : NatLE n (suc n) \elim n
+  | zero => zeroLE
+  | suc n => sucLE (leStep n)
+
+\func leTrans {a b c : Nat} (p : NatLE a b) (q : NatLE b c) : NatLE a c \elim a, b, c, p, q
+  | zero, _, _, zeroLE, _ => zeroLE
+  | suc a, suc b, suc c, sucLE p, sucLE q => sucLE (leTrans p q)
+
+\func maxNat (a b : Nat) : Nat
+  | zero, b => b
+  | suc a, zero => suc a
+  | suc a, suc b => suc (maxNat a b)
+
+\func leMaxLeft (a b : Nat) : NatLE a (maxNat a b) \elim a, b
+  | zero, _ => zeroLE
+  | suc a, zero => leRefl (suc a)
+  | suc a, suc b => sucLE (leMaxLeft a b)
+
+\func leMaxRight (a b : Nat) : NatLE b (maxNat a b) \elim a, b
+  | zero, b => leRefl b
+  | suc a, zero => zeroLE
+  | suc a, suc b => sucLE (leMaxRight a b)
+
+-- 2. Baire Sequence Space & Eventual Domination Preorder (<=*)
+\func ModeSequence : \Type => Nat -> Nat
+
+-- f <=* g : there exists a cutoff mode N such that for all n >= N, f(n) <= g(n)
+\record EventualDomination (f g : ModeSequence) {
+  | cutoff : Nat
+  | dominatesAfter : \Pi (n : Nat) -> NatLE cutoff n -> NatLE (f n) (g n)
+}
+
+-- f <* g : strict eventual domination (f(n) + 1 <= g(n) for all n >= cutoff)
+\record StrictEventualDomination (f g : ModeSequence) {
+  | strictCutoff : Nat
+  | strictlyDominatesAfter : \Pi (n : Nat) -> NatLE strictCutoff n -> NatLE (suc (f n)) (g n)
+}
+
+\func strictImpliesWeakDomination {f g : ModeSequence}
+                                  (s : StrictEventualDomination f g)
+  : EventualDomination f g \cowith
+  | cutoff => s.strictCutoff
+  | dominatesAfter => \lam n h => leTrans (leStep (f n)) (s.strictlyDominatesAfter n h)
+
+\func evDomRefl (f : ModeSequence) : EventualDomination f f \cowith
+  | cutoff => zero
+  | dominatesAfter => \lam n _ => leRefl (f n)
+
+\func evDomTrans {f g h : ModeSequence}
+                 (d1 : EventualDomination f g)
+                 (d2 : EventualDomination g h)
+  : EventualDomination f h \cowith
+  | cutoff => maxNat d1.cutoff d2.cutoff
+  | dominatesAfter => \lam n hMax =>
+      \let | h1 => leTrans (leMaxLeft d1.cutoff d2.cutoff) hMax
+           | h2 => leTrans (leMaxRight d1.cutoff d2.cutoff) hMax
+      \in leTrans (d1.dominatesAfter n h1) (d2.dominatesAfter n h2)
+
+-- 3. Directedness: Pairwise & Finite Chaos Subsumption
+\func pairwiseEnvelope (f g : ModeSequence) : ModeSequence
+  => \lam n => maxNat (f n) (g n)
+
+\func subsumesLeft (f g : ModeSequence) : EventualDomination f (pairwiseEnvelope f g) \cowith
+  | cutoff => zero
+  | dominatesAfter => \lam n _ => leMaxLeft (f n) (g n)
+
+\func subsumesRight (f g : ModeSequence) : EventualDomination g (pairwiseEnvelope f g) \cowith
+  | cutoff => zero
+  | dominatesAfter => \lam n _ => leMaxRight (f n) (g n)
+
+-- 4. Countable Diagonal Subsumption Theorem (Constructive Witness of b > aleph_0)
+-- prefixMax F m n computes max_{k <= m} F_k(n)
+\func prefixMax (F : Nat -> ModeSequence) (m n : Nat) : Nat \elim m
+  | zero => F zero n
+  | suc m => maxNat (prefixMax F m n) (F (suc m) n)
+
+\func lePrefixMax (F : Nat -> ModeSequence) (a m n : Nat) (h : NatLE a m)
+  : NatLE (F a n) (prefixMax F m n) \elim m
+  | zero =>
+      \let aZero => leZeroEq h
+      \in transport (\lam x => NatLE (F x n) (F zero n)) (inv aZero) (leRefl (F zero n))
+  | suc m' => \case splitLE h \with {
+    | isBelow p =>
+        leTrans (lePrefixMax F a m' n p) (leMaxLeft (prefixMax F m' n) (F (suc m') n))
+    | isTop eq =>
+        transport (\lam x => NatLE (F x n) (maxNat (prefixMax F m' n) (F (suc m') n)))
+                  (inv eq)
+                  (leMaxRight (prefixMax F m' n) (F (suc m') n))
+  }
+  \where {
+    \func leZeroEq {k : Nat} (h : NatLE k zero) : k = zero \elim k, h
+      | zero, zeroLE => idp
+
+    \data DecLE (a b : Nat)
+      | isBelow (NatLE a b)
+      | isTop (a = suc b)
+
+    \func splitLE {a b : Nat} (h : NatLE a (suc b)) : DecLE a b \elim a, b, h
+      | zero, _, zeroLE => isBelow zeroLE
+      | suc a, zero, sucLE h => isTop (pmap suc (leZeroEq h))
+      | suc a, suc b, sucLE h => \case splitLE h \with {
+        | isBelow p => isBelow (sucLE p)
+        | isTop eq => isTop (pmap suc eq)
+      }
+  }
+
+-- Diagonal Bounding Envelope: B_F(n) = 1 + max_{k <= n} F_k(n)
+\func diagonalBoundingEnvelope (F : Nat -> ModeSequence) : ModeSequence
+  => \lam n => suc (prefixMax F n n)
+
+-- Main Theorem (aleph_0 < b): Every countable sequence of turbulent trajectories
+-- is strictly eventually dominated by its diagonal bounding envelope!
+\func countableChaosSubsumptionStrict (F : Nat -> ModeSequence) (k : Nat)
+  : StrictEventualDomination (F k) (diagonalBoundingEnvelope F) \cowith
+  | strictCutoff => k
+  | strictlyDominatesAfter => \lam n hkn => sucLE (lePrefixMax F k n n hkn)
+
+\func countableChaosSubsumption (F : Nat -> ModeSequence) (k : Nat)
+  : EventualDomination (F k) (diagonalBoundingEnvelope F)
+  => strictImpliesWeakDomination (countableChaosSubsumptionStrict F k)

@@ -1,0 +1,29 @@
+name: Cubical Agda
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Agda 2.8.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/agda-bin"
+          curl -fSL -o "$RUNNER_TEMP/Agda-v2.8.0-linux.tar.xz" \
+            https://github.com/agda/agda/releases/download/v2.8.0/Agda-v2.8.0-linux.tar.xz
+          tar -xf "$RUNNER_TEMP/Agda-v2.8.0-linux.tar.xz" -C "$RUNNER_TEMP/agda-bin"
+          AGDA_EXE="$(find "$RUNNER_TEMP/agda-bin" -type f -name agda | head -n 1)"
+          chmod +x "$AGDA_EXE"
+          dirname "$AGDA_EXE" >> "$GITHUB_PATH"
+          "$AGDA_EXE" --version
+          "$AGDA_EXE" --setup
+
+      - name: Typecheck Cubical Agda Modules (Safe Mode Enforced)
+        run: |
+          agda --safe --no-libraries -i cubical cubical/Cubical/HopfVorticity.agda

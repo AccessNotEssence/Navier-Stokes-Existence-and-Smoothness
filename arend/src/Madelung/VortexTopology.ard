@@ -1,0 +1,178 @@
+\import Foundations.HomotopyCore
+
+-- ============================================================================
+-- Madelung Quantum Superfluid Phase Space & Vortex Winding Number Obstruction
+-- ============================================================================
+-- In the Madelung hydrodynamic transform psi = sqrt(rho) * exp(i * theta),
+-- wherever fluid density rho > 0 (absence of vacuum/vortex core singularities),
+-- the superfluid phase defines a continuous map into the unit circle S^1.
+-- We prove the complete Licata-Shulman equivalence Omega(S^1) =~= Int
+-- and establish the topological criterion for singularity-free extension.
+-- ============================================================================
+
+-- 1. Integer Winding Group Automorphism (Shift on Z)
+\func succZ (z : Int) : Int
+  | pos n => pos (suc n)
+  | neg (suc n) => neg n
+
+\func predZ (z : Int) : Int
+  | pos zero => neg (suc zero)
+  | pos (suc n) => pos n
+  | neg (suc n) => neg (suc (suc n))
+
+\func predSucc (z : Int) : predZ (succZ z) = z
+  | pos n => idp
+  | neg (suc zero) => idp
+  | neg (suc (suc n)) => idp
+
+\func succPred (z : Int) : succZ (predZ z) = z
+  | pos zero => idp
+  | pos (suc n) => idp
+  | neg (suc n) => idp
+
+\func succEquiv : QEquiv Int Int \cowith
+  | fun => succZ
+  | invFun => predZ
+  | ret => predSucc
+  | sec => succPred
+
+-- Disjointness of zero and non-zero quantized vortex charges
+\func isZeroCharge (z : Int) : \Type
+  | pos zero => \Sigma
+  | pos (suc _) => Empty
+  | neg (suc _) => Empty
+
+\func unitVortexNonZero : Not (pos 1 = pos 0)
+  => \lam p => transport isZeroCharge (inv p) ()
+
+-- 2. The Quantum Phase Circle S^1 as a Higher Inductive Type
+\data S1
+  | base
+  | loop I \with {
+    | left => base
+    | right => base
+  }
+
+\func loopPath : base = base => path loop
+
+-- 3. Universal Covering Space (Helix Fibration) via Cubical Univalence (iso)
+\func Helix (x : S1) : \Set0
+  | base => Int
+  | loop i => iso succZ predZ predSucc succPred i
+
+\func transportHelixLoop (z : Int) : transport Helix loopPath z = succZ z
+  => idp
+
+\func transportHelixInvLoop (z : Int) : transport Helix (inv loopPath) z = predZ z
+  => inv (predSucc (transport Helix (inv loopPath) z))
+     *> pmap predZ (transport_id_inv Helix loopPath z)
+
+-- 4. Winding Number Encoding & Loop Iteration Decoding
+\func encode {x : S1} (p : base = x) : Helix x
+  => transport Helix p (pos 0)
+
+\func windingNumber (gamma : base = base) : Int
+  => encode gamma
+
+\func loopPowNat (n : Nat) : base = base \elim n
+  | zero => idp
+  | suc n => loopPowNat n *> loopPath
+
+\func loopNegPowNat (n : Nat) : base = base \elim n
+  | zero => idp
+  | suc n => loopNegPowNat n *> inv loopPath
+
+\func decodeBase (z : Int) : base = base
+  | pos n => loopPowNat n
+  | neg (suc n) => loopNegPowNat (suc n)
+
+\func decodeStep (z : Int) : decodeBase (predZ z) *> loopPath = decodeBase z
+  | pos zero => *>-assoc idp (inv loopPath) loopPath
+                *> pmap (\lam r => idp *> r) (inv_*> loopPath)
+  | pos (suc n) => idp
+  | neg (suc n) => *>-assoc (loopNegPowNat (suc n)) (inv loopPath) loopPath
+                   *> pmap (\lam r => loopNegPowNat (suc n) *> r) (inv_*> loopPath)
+
+\func encodeLoopPowNat (n : Nat) : windingNumber (loopPowNat n) = pos n \elim n
+  | zero => idp
+  | suc n => transport_*> Helix (loopPowNat n) loopPath (pos 0)
+             *> pmap succZ (encodeLoopPowNat n)
+
+\func encodeLoopNegPowNat (n : Nat) : windingNumber (loopNegPowNat (suc n)) = neg (suc n) \elim n
+  | zero => transport_*> Helix idp (inv loopPath) (pos 0)
+            *> transportHelixInvLoop (pos 0)
+  | suc n => transport_*> Helix (loopNegPowNat (suc n)) (inv loopPath) (pos 0)
+             *> transportHelixInvLoop (windingNumber (loopNegPowNat (suc n)))
+             *> pmap predZ (encodeLoopNegPowNat n)
+
+\func encodeDecodeBase (z : Int) : windingNumber (decodeBase z) = z
+  | pos n => encodeLoopPowNat n
+  | neg (suc n) => encodeLoopNegPowNat n
+
+-- 5. Dependent Decode across S^1 via General Path Transport Lemma
+\func transportArrow {A : \Type} (P Q : A -> \Type) {a b : A} (p : a = b) (f : P a -> Q a) (y : P b)
+  : (transport (\lam x => P x -> Q x) p f) y = transport Q p (f (transport P (inv p) y))
+  => J (\lam b' p' => \Pi (y' : P b') -> (transport (\lam x => P x -> Q x) p' f) y' = transport Q p' (f (transport P (inv p') y')))
+       (\lam _ => idp) p y
+
+\func transportConcatRight {A : \Type} {a b c : A} (p : b = c) (q : a = b)
+  : transport (\lam x => a = x) p q = q *> p
+  => idp
+
+\func decodeLoopPath : coe (\lam i => Helix (loop i) -> base = loop i) decodeBase right = decodeBase
+  => path (\lam j z =>
+       (transportArrow Helix (\lam x => base = x) loopPath decodeBase z
+        *> pmap (\lam w => decodeBase w *> loopPath) (transportHelixInvLoop z)
+        *> decodeStep z) @ j)
+
+\func decode (x : S1) : Helix x -> base = x
+  | base => decodeBase
+  | loop i => pathOver {\lam j => Helix (loop j) -> base = loop j} {decodeBase} {decodeBase} decodeLoopPath @ i
+
+\func decodeEncode {x : S1} (p : base = x) : decode x (encode p) = p
+  => J (\lam x' p' => decode x' (encode p') = p') idp p
+
+-- Complete Fundamental Group Equivalence: Omega(S^1) =~= Z
+\func loopS1EquivInt : QEquiv (base = base) Int \cowith
+  | fun => windingNumber
+  | invFun => decodeBase
+  | ret => decodeEncode
+  | sec => encodeDecodeBase
+
+\func loopS1EqInt : (base = base) = Int
+  => equivToPath loopS1EquivInt
+
+-- ============================================================================
+-- 6. Madelung Hydrodynamic Phase Regularity & Quantized Vortex Theorem
+-- ============================================================================
+
+\record MadelungPhaseContour (contour : base = base)
+
+\func vortexSingularityIndex (c : MadelungPhaseContour) : Int
+  => windingNumber c.contour
+
+\func isSingularityFreeExtension (c : MadelungPhaseContour) : \Type
+  => c.contour = idp
+
+\func smoothImpliesZeroVortex (c : MadelungPhaseContour)
+                              (h : isSingularityFreeExtension c)
+  : vortexSingularityIndex c = pos 0
+  => pmap windingNumber h
+
+\func zeroVortexImpliesSmooth (c : MadelungPhaseContour)
+                              (h : vortexSingularityIndex c = pos 0)
+  : isSingularityFreeExtension c
+  => inv (decodeEncode c.contour) *> pmap decodeBase h
+
+\func madelungRegularityEquiv (c : MadelungPhaseContour)
+  : (c.contour = idp) -> (vortexSingularityIndex c = pos 0)
+  => smoothImpliesZeroVortex c
+
+\func quantizedVortexContour : MadelungPhaseContour \cowith
+  | contour => loopPath
+
+\func quantizedVortexChargeIsOne : vortexSingularityIndex quantizedVortexContour = pos 1
+  => idp
+
+\func quantizedVortexObstruction : Not (isSingularityFreeExtension quantizedVortexContour)
+  => \lam h => unitVortexNonZero (smoothImpliesZeroVortex quantizedVortexContour h)

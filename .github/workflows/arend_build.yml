@@ -1,0 +1,27 @@
+name: Arend
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Download Arend v1.10 CLI
+        run: |
+          curl -fSL -o Arend.jar https://github.com/JetBrains/Arend/releases/download/v1.10/Arend.jar
+
+      - name: Typecheck Arend Formalization
+        run: |
+          java -jar Arend.jar arend
