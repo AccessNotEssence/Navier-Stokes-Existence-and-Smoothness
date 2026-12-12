@@ -24,4 +24,4 @@ jobs:
 
       - name: Typecheck Arend Formalization
         run: |
-          java -jar Arend.jar arend
+          java -jar Arend.jar -c ./arend
